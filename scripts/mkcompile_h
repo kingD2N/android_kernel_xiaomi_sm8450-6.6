@@ -19,6 +19,15 @@ fi
 LD_VERSION=$(LC_ALL=C $LD -v | head -n1 |
 		sed -e 's/(compatible with [^)]*)//' -e 's/[[:space:]]*$//')
 
+# ringkas: tanpa alamat repo toolchain di /proc/version, misalnya
+# "clang version 18.0.0, LLD 18.0.0" tanpa "Android (...)", alamat web dan path build.
+CC_VERSION=$(echo "$CC_VERSION" | sed -e 's/^Android ([^()]*) //' -e 's/ *([^()]*:\/\/[^()]*)//g' -e 's/ *(\/[^()]*)//g')
+LD_VERSION=$(echo "$LD_VERSION" | sed -e 's/^Android ([^()]*) //' -e 's/ *([^()]*:\/\/[^()]*)//g' -e 's/ *(\/[^()]*)//g')
+
+# Build ROM (kleaf) memakai nama netral kleaf@build-host; tampilkan nama pembuat ingres.
+[ "$LINUX_COMPILE_BY" = kleaf ] && LINUX_COMPILE_BY=KingD2N
+[ "$LINUX_COMPILE_HOST" = build-host ] && LINUX_COMPILE_HOST=Ingres
+
 cat <<EOF
 #define UTS_MACHINE		"${UTS_MACHINE}"
 #define LINUX_COMPILE_BY	"${LINUX_COMPILE_BY}"
