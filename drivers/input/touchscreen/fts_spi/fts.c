@@ -2571,6 +2571,9 @@ static int fts_set_report_rate(struct fts_ts_info *info, u32 rate)
 	u8 rate_cmd[10] = { 0xC0, 0x05, 0x00, 0x00, 0xA0,
 			    0x0F, 0x0D, 0x0F, 0x01, 0x04 };
 
+	/* Simpan dulu: kalau layar sedang mati, rate dipasang saat resume. */
+	info->reprot_rate = rate;
+
 	if (info->sensor_sleep == true || info->resume_bit == 0)
 		return 0;
 
@@ -5503,6 +5506,8 @@ static int fts_get_mode_value(void *private, enum touch_mode mode)
 		return fts_info->fod_longpress_gesture_enabled;
 	case TOUCH_MODE_NONUI_MODE:
 		return fts_info->nonui_status;
+	case TOUCH_MODE_REPORT_RATE:
+		return fts_info->reprot_rate;
 	default:
 		logError(1, "handler got mode %d, not implemented", mode);
 		return -EINVAL;
