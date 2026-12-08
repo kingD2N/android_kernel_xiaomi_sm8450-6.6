@@ -98,6 +98,23 @@ static void gk_work(struct work_struct *ws)
 	gk_report(b);
 }
 
+/*
+ * Dilepas oleh devres. Didaftarkan sebelum IRQ tombolnya, jadi baru jalan
+ * setelah IRQ itu dibebaskan: work tidak bisa dijadwalkan ulang lagi.
+ */
+static void gk_cancel_work(void *data)
+{
+	struct gk_button *b = data;
+
+	cancel_delayed_work_sync(&b->dwork);
+}
+
+/* Dilepas oleh devres, setelah semua IRQ dibebaskan dan work dibatalkan. */
+static void gk_disable_vreg(void *data)
+{
+	regulator_disable(data);
+}
+
 static irqreturn_t gk_irq(int irq, void *data)
 {
 	struct gk_button *b = data;
@@ -209,22 +226,24 @@ static int xm_gamekey_probe(struct platform_device *pdev)
 	}
 	ret = regulator_enable(ctx->vdd);
 	if (ret) return ret;
+	ret = devm_add_action_or_reset(&pdev->dev, gk_disable_vreg, ctx->vdd);
+	if (ret) return ret;
 
 	ctx->input = devm_input_allocate_device(&pdev->dev);
-	if (!ctx->input) { ret = -ENOMEM; goto disable_vreg; }
+	if (!ctx->input) return -ENOMEM;
 	ctx->input->name = "xm_gamekey";
 	ctx->input->phys = "xm_gamekey/input0";
 	ctx->input->id.bustype = BUS_HOST;
 
 	for (i = 0; i < 4; i++) {
 		struct gk_button *b = devm_kzalloc(&pdev->dev, sizeof(*b), GFP_KERNEL);
-		if (!b) { ret = -ENOMEM; goto disable_vreg; }
+		if (!b) return -ENOMEM;
 		ctx->btn[i] = b;
 		b->parent = ctx;
 		b->id = map[i].id;
 		b->name = map[i].newp;
 		b->gpiod = gk_get_gpiod(&pdev->dev, map[i].newp, map[i].oldp, GPIOD_IN);
-		if (IS_ERR_OR_NULL(b->gpiod)) { ret = b->gpiod ? PTR_ERR(b->gpiod) : -ENODEV; goto disable_vreg; }
+		if (IS_ERR_OR_NULL(b->gpiod)) return b->gpiod ? PTR_ERR(b->gpiod) : -ENODEV;
 		b->active_low = gpiod_is_active_low(b->gpiod);
 
 		switch (map[i].id){
@@ -249,43 +268,39 @@ static int xm_gamekey_probe(struct platform_device *pdev)
 		}
 
 		INIT_DELAYED_WORK(&b->dwork, gk_work);
+		/* sebelum IRQ: saat dilepas, IRQ dibebaskan dulu baru work dibatalkan */
+		ret = devm_add_action_or_reset(&pdev->dev, gk_cancel_work, b);
+		if (ret) return ret;
+
 		b->irq = gpiod_to_irq(b->gpiod);
-		if (b->irq < 0) { ret = b->irq; goto disable_vreg; }
+		if (b->irq < 0) return b->irq;
 
 		ret = devm_request_threaded_irq(&pdev->dev, b->irq, NULL, gk_irq,
 				IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
 				b->name, b);
-		if (ret) goto disable_vreg;
+		if (ret) return ret;
 
 		gk_report(b);
 	}
 
 	ret = input_register_device(ctx->input);
-	if (ret) goto disable_vreg;
+	if (ret) return ret;
 
 	platform_set_drvdata(pdev, ctx);
 	dev_info(&pdev->dev, "xm_gamekey probed, debounce=%u ms\n", ctx->debounce_ms);
 	return 0;
-
-disable_vreg:
-	regulator_disable(ctx->vdd);
-	return ret;
 }
 
 static int xm_gamekey_remove(struct platform_device *pdev)
 {
-	int i;
 	struct xm_gamekey *ctx = platform_get_drvdata(pdev);
 
-	for (i = 0; i < 4; i++)
-		if (ctx->btn[i])
-			cancel_delayed_work_sync(&ctx->btn[i]->dwork);
-
-	if (ctx->st_suspend && !IS_ERR(ctx->pct))
+	/*
+	 * IRQ, work dan regulator dilepas devres sesudah fungsi ini, dengan
+	 * urutan: IRQ tiap tombol -> work tombol itu -> regulator.
+	 */
+	if (!IS_ERR(ctx->pct) && !IS_ERR_OR_NULL(ctx->st_suspend))
 		pinctrl_select_state(ctx->pct, ctx->st_suspend);
-
-	if (!IS_ERR_OR_NULL(ctx->vdd))
-		regulator_disable(ctx->vdd);
 
 	return 0;
 }
