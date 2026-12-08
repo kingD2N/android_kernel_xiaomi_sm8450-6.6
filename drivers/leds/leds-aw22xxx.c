@@ -1365,7 +1365,7 @@ static int aw22xxx_i2c_probe(struct i2c_client *i2c)
 
 	dev_set_drvdata (&i2c->dev, aw22xxx);
 
-	aw22xxx_parse_led_cdev (aw22xxx, np);
+	ret = aw22xxx_parse_led_cdev (aw22xxx, np);
 	if (ret < 0) {
 		dev_err (&i2c->dev, "%s error creating led class dev\n", __func__);
 		goto err_sysfs;
@@ -1393,12 +1393,18 @@ static void aw22xxx_i2c_remove (struct i2c_client *i2c)
 	sysfs_remove_group (&aw22xxx->cdev.dev->kobj, &aw22xxx_attribute_group);
 	led_classdev_unregister (&aw22xxx->cdev);
 
-	if (gpio_is_valid (aw22xxx->reset_gpio))
-
-	devm_kfree (&i2c->dev, aw22xxx);
-	aw22xxx = NULL;
-
-	return;
+	/*
+	 * Setelah sysfs dan LED class dilepas tidak ada lagi yang menjadwalkan
+	 * work. Hentikan timer firmware dan semua work sebelum memori devm
+	 * (aw22xxx) dan GPIO reset dilepas otomatis oleh devres.
+	 */
+#ifdef AWINIC_FW_UPDATE_DELAY
+	hrtimer_cancel (&aw22xxx->fw_timer);
+#endif
+	cancel_work_sync (&aw22xxx->fw_work);
+	cancel_work_sync (&aw22xxx->cfg_work);
+	cancel_work_sync (&aw22xxx->task_work);
+	cancel_work_sync (&aw22xxx->brightness_work);
 }
 
 static const struct i2c_device_id aw22xxx_i2c_id[] = {
