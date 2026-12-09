@@ -337,6 +337,15 @@ config PM_GENERIC_DOMAINS_OF
 config CPU_PM
 	bool
 
+config BOEFFLA_WL_BLOCKER
+	bool "Boeffla generic wakelock blocker driver"
+	depends on PM_SLEEP
+	default n
+	help
+	  Block wakelocks by name through the sysfs interface in
+	  /sys/class/misc/boeffla_wakelock_blocker/. The default list
+	  holds the IPA/rmnet/WLAN wakelocks that keep SM8450 awake.
+
 config ENERGY_MODEL
 	bool "Energy Model for devices with DVFS (CPUs, GPUs, etc)"
 	depends on SMP
