@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config BINDER_PRIO
+	bool "Binder RT priority boost for UI and display paths"
+	depends on ANDROID_BINDER_IPC && ANDROID_VENDOR_HOOKS
+	default n
+	help
+	  Use the binder vendor hooks to run binder work for the launcher,
+	  SystemUI, camera and SurfaceFlinger at SCHED_FIFO, and keep RT
+	  binder threads from being demoted by normal-priority callers.
+	  Ported from the Xiaomi binder_prio module carried in Melt 5.10.
+
+	  Tunables are in /sys/module/binder_prio/parameters/.
+
+if BINDER_PRIO
+
+config BINDER_PRIO_RT_HWC
+	bool "Boost synchronous binder calls from the display composer"
+	default y
+	help
+	  Run SurfaceFlinger binder work requested by the composer HAL
+	  (vendor.qti.hardware.display.composer-service) at SCHED_FIFO.
+	  Sets the default of the set_rt_hwc parameter.
+
+config BINDER_PRIO_DEBUG
+	bool "Debug"
+	help
+	  Add a debug parameter that logs every boosted transaction.
+
+endif
