@@ -204,6 +204,12 @@ int swap_writepage(struct page *page, struct writeback_control *wbc)
 		folio_end_writeback(folio);
 		return 0;
 	}
+	/*
+	 * zram compresses inline, which holds kswapd up from scanning and
+	 * unmapping; let kcompressd do the write when it can.
+	 */
+	if (kcompressd_store(folio))
+		return 0;
 	__swap_writepage(&folio->page, wbc);
 	return 0;
 }

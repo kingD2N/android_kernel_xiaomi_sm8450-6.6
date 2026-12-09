@@ -19,6 +19,15 @@ void swap_write_unplug(struct swap_iocb *sio);
 int swap_writepage(struct page *page, struct writeback_control *wbc);
 void __swap_writepage(struct page *page, struct writeback_control *wbc);
 
+#ifdef CONFIG_KCOMPRESSD
+bool kcompressd_store(struct folio *folio);
+#else
+static inline bool kcompressd_store(struct folio *folio)
+{
+	return false;
+}
+#endif
+
 /* linux/mm/swap_state.c */
 /* One swap address space for each 64M swap space */
 #define SWAP_ADDRESS_SPACE_SHIFT	14

@@ -22,6 +22,17 @@ menuconfig SWAP
 	  used to provide more virtual memory than the actual RAM present
 	  in your computer.  If unsure say Y.
 
+config KCOMPRESSD
+	bool "Kcompressd: compress swap writes outside kswapd"
+	depends on SWAP
+	default n
+	help
+	  Let kswapd queue anonymous folios bound for a synchronous swap
+	  device (zram) to a per-node kcompressd thread, so compression
+	  does not stall page reclaim.
+
+	  If unsure, say N.
+
 config ZSWAP
 	bool "Compressed cache for swap pages"
 	depends on SWAP
