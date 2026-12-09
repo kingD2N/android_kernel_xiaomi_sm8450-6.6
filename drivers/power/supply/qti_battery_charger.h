@@ -621,6 +621,10 @@ struct battery_chg_dev {
 	u32				thermal_fcc_ua;
 	u32				restrict_fcc_ua;
 	u32				last_fcc_ua;
+	/* last constant_charge_current request in uA, -1 = none (fcc_cap_ua) */
+	int				user_fcc_ua;
+	struct mutex			fcc_lock;
+	struct work_struct		fcc_cap_work;
 	u32				usb_icl_ua;
 	u32				reverse_chg_flag;
 	u32				boost_mode;
