@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config KSHRINK_SLABD
+	bool "Asynchronous slab shrinking (kshrink_slabd)"
+	depends on ANDROID_VENDOR_HOOKS
+	default n
+	help
+	  Hand an occasional shrink_slab() call from reclaim to the
+	  kshrink_slabd kernel thread, which runs off the biggest CPU
+	  cluster. Ported from the Xiaomi module carried in Melt 5.10.

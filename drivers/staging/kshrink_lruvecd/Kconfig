@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config KSHRINK_LRUVECD
+	bool "Asynchronous reclaim of rmap-contended folios (kshrink_lruvecd)"
+	depends on ANDROID_VENDOR_HOOKS && MMU
+	default n
+	help
+	  During reclaim, file folios whose mapping i_mmap_rwsem is
+	  contended are skipped instead of blocking kswapd or direct
+	  reclaim, and are reclaimed later by the kshrink_lruvecd kernel
+	  thread. Ported from the module carried in Melt 5.10. Uses the
+	  PG_oem_reserved_1 and PG_oem_reserved_2 page flags.
+
+	  Status: /proc/kshrink_lruvecd_status.

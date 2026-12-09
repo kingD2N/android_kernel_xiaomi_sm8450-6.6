@@ -80,4 +80,8 @@ source "drivers/staging/vme_user/Kconfig"
 
 source "drivers/staging/binder_prio/Kconfig"
 
+source "drivers/staging/kshrink_slabd/Kconfig"
+
+source "drivers/staging/kshrink_lruvecd/Kconfig"
+
 endif # STAGING
