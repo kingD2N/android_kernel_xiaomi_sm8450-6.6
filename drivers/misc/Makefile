@@ -75,3 +75,4 @@ obj-$(CONFIG_PKVM_SMC_FILTER)  += pkvm-smc/
 obj-y				+= hwid/
 wl2866d_ldo-y			+= wl2866d.o
 obj-$(CONFIG_LDO_WL2866D)	+= wl2866d_ldo.o
+obj-$(CONFIG_NTSYNC)		+= ntsync.o
