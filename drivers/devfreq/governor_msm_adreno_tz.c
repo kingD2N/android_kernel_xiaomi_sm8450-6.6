@@ -149,15 +149,78 @@ static ssize_t mod_percent_show(struct device *dev,
 	return scnprintf(buf, PAGE_SIZE, "%u\n", priv->mod_percent);
 }
 
+/*
+ * Fast ramp. The TZ algorithm raises the GPU clock too slowly: with window
+ * blur in Recents the GPU stays at 220-285 MHz while 50-80% busy, and
+ * SurfaceFlinger misses most frames. When the load of a sample window
+ * reaches boost_up_threshold percent, go straight to the highest level.
+ * While the load stays at or above boost_down_threshold, the TZ algorithm
+ * may still raise the clock but not lower it. Below that, TZ decides as
+ * before and steps down to the lowest level when the GPU goes quiet.
+ * boost_up_threshold = 0 restores the original behaviour.
+ */
+static unsigned int boost_up_threshold = 60;
+static unsigned int boost_down_threshold = 30;
+
+static ssize_t boost_up_threshold_store(struct device *dev,
+			struct device_attribute *attr,
+			const char *buf, size_t count)
+{
+	unsigned int val;
+	int ret;
+
+	ret = kstrtouint(buf, 0, &val);
+	if (ret)
+		return ret;
+	if (val > 100)
+		return -EINVAL;
+
+	WRITE_ONCE(boost_up_threshold, val);
+	return count;
+}
+
+static ssize_t boost_up_threshold_show(struct device *dev,
+			struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", READ_ONCE(boost_up_threshold));
+}
+
+static ssize_t boost_down_threshold_store(struct device *dev,
+			struct device_attribute *attr,
+			const char *buf, size_t count)
+{
+	unsigned int val;
+	int ret;
+
+	ret = kstrtouint(buf, 0, &val);
+	if (ret)
+		return ret;
+	if (val > 100)
+		return -EINVAL;
+
+	WRITE_ONCE(boost_down_threshold, val);
+	return count;
+}
+
+static ssize_t boost_down_threshold_show(struct device *dev,
+			struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", READ_ONCE(boost_down_threshold));
+}
+
 static DEVICE_ATTR_RO(gpu_load);
 
 static DEVICE_ATTR_RO(suspend_time);
 static DEVICE_ATTR_RW(mod_percent);
+static DEVICE_ATTR_RW(boost_up_threshold);
+static DEVICE_ATTR_RW(boost_down_threshold);
 
 static const struct device_attribute *adreno_tz_attr_list[] = {
 		&dev_attr_gpu_load,
 		&dev_attr_suspend_time,
 		&dev_attr_mod_percent,
+		&dev_attr_boost_up_threshold,
+		&dev_attr_boost_down_threshold,
 		NULL
 };
 
@@ -349,6 +412,8 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	int val, level = 0;
 	int context_count = 0;
 	u64 busy_time;
+	unsigned int up, down;
+	s64 load = 0;
 
 	if (!priv)
 		return 0;
@@ -395,16 +460,26 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 		return level;
 	}
 
+	up = READ_ONCE(boost_up_threshold);
+	down = READ_ONCE(boost_down_threshold);
+	if (priv->bin.total_time > 0)
+		load = div64_s64(priv->bin.busy_time * 100, priv->bin.total_time);
+
 	/*
-	 * If there is an extended block of busy processing,
-	 * increase frequency.  Otherwise run the normal algorithm.
+	 * If the window is busy enough or there is an extended block of busy
+	 * processing, increase frequency.  Otherwise run the normal algorithm.
 	 */
-	if (!priv->disable_busy_time_burst &&
+	if (up && load >= up) {
+		val = -1 * level;
+	} else if (!priv->disable_busy_time_burst &&
 			priv->bin.busy_time > CEILING) {
 		val = -1 * level;
 	} else {
 		val = __secure_tz_update_entry3(level, priv->bin.total_time,
 			priv->bin.busy_time, context_count, priv);
+		/* Still moderately busy: allow raising, not lowering. */
+		if (up && load >= down && val > 0)
+			val = 0;
 	}
 
 	priv->bin.total_time = 0;
